@@ -3,7 +3,7 @@
 > File này ghi lại **trạng thái công việc** để phiên làm việc sau tiếp tục được ngay.
 > Kế hoạch tổng thể ở [plan.md](plan.md), quy tắc code ở [CLAUDE.md](CLAUDE.md).
 >
-> **Cập nhật lần cuối:** 2026-12-21 · P7.1, hash điền ở commit kế tiếp · version **1.3.0** (đã đóng gói, chưa phát hành)
+> **Cập nhật lần cuối:** 2026-12-21 · commit `bb5571f` (P7.1) · version **1.3.0** (đã đóng gói, chưa phát hành)
 >
 > ⚠️ File này **bắt buộc cập nhật trong cùng commit** với thay đổi code —
 > xem mục "PROGRESS.md" trong [CLAUDE.md](CLAUDE.md).

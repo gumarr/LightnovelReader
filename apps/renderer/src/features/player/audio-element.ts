@@ -202,6 +202,10 @@ export const createAudioSink = (element: HTMLAudioElement, events: AudioSinkEven
 
     setRate: (rate) => {
       element.playbackRate = rate;
+      // Theo chuẩn HTML, mỗi lần nạp nguồn mới trình duyệt đặt lại `playbackRate`
+      // về `defaultPlaybackRate`. Mỗi segment là một nguồn mới, nên thiếu dòng này
+      // thì hết một đoạn là về 1× dù nút vẫn ghi 2×.
+      element.defaultPlaybackRate = rate;
       // CLAUDE.md: đổi tốc độ KHÔNG được regenerate audio. `preservesPitch` giữ
       // cao độ giọng khi đổi tốc độ — không có nó thì 1.5× nghe như giọng hoạt
       // hình và user sẽ tưởng phải sinh lại audio ở tốc độ khác.

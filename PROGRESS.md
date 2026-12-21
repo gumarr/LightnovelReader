@@ -3,7 +3,7 @@
 > File này ghi lại **trạng thái công việc** để phiên làm việc sau tiếp tục được ngay.
 > Kế hoạch tổng thể ở [plan.md](plan.md), quy tắc code ở [CLAUDE.md](CLAUDE.md).
 >
-> **Cập nhật lần cuối:** 2026-12-21 · commit `bb5571f` (P7.1) · version **1.3.0** (đã đóng gói, chưa phát hành)
+> **Cập nhật lần cuối:** 2026-12-21 · P7.4, hash điền ở commit kế tiếp · version **1.3.1** (đã đóng gói, chưa phát hành)
 >
 > ⚠️ File này **bắt buộc cập nhật trong cùng commit** với thay đổi code —
 > xem mục "PROGRESS.md" trong [CLAUDE.md](CLAUDE.md).
@@ -1267,11 +1267,22 @@ Màn xác nhận chương đã xem bằng mắt ở theme tối.
 preview đúng cả 11 PDF qua IPC thật. **Chưa làm:** cài thử bằng installer, nghe
 TTS bằng tai.
 
+### Phase 7 — P7.4 Tốc độ đọc giữ nguyên khi sang đoạn kế ✅
+
+User báo: tăng tốc độ, hết một segment là về 1×. **Đã tái hiện và kiểm lại trong
+Electron thật** (audio giả `ready`, một `.ogg` thật): trước sửa thẻ audio 1× từ
+đoạn thứ hai, sau sửa 2× cả 4 đoạn liền. Bản đóng gói 1.3.1 phát 5 đoạn audio
+thật liên tiếp ở 3×, đúng 3× cả 5. Xem mục 4.91.
+
+`pnpm build:win` nay luôn có `--publish never`: electron-builder tự đòi `GH_TOKEN`
+khi thấy biến `CI`, làm job `build` đỏ ở 1.2.0 và 1.3.0. Đã build trọn trên máy với
+`CI=true`, `latest.yml` vẫn sinh đủ; **chưa xác nhận trên GitHub Actions**.
+
 ### Số liệu hiện tại
 
 | Chỉ số | Giá trị |
 |---|---|
-| Unit test TypeScript | **2328 passed** (P7.1 thêm phần parser/cleaner/detector; trước đó +2 ở P6.5 — cờ `recommended` qua main + nhãn UI; +2 ở P6.4) |
+| Unit test TypeScript | **2329 passed** (P7.1 thêm phần parser/cleaner/detector; trước đó +2 ở P6.5 — cờ `recommended` qua main + nhãn UI; +2 ở P6.4) |
 | Unit test sidecar (pytest) | **775 passed** (+17 ở P6.5 — thán từ 13, `recommended` 4; +36 ở P6.4) |
 | Chạy thật sidecar (probe, ngoài `pnpm test`) | **14 kịch bản**, có typecheck từ P5.3 |
 | **Kiểm UI thật (`pnpm ui-check`)** | **96 phép kiểm** — lần chạy gần nhất **96/96 đạt** (P7.1, bản đóng gói). +2 ở P6.5: Ngọc Huyền đứng đầu, nhãn "Đề xuất" có nền thật. ⚠️ Lượt đầu P6.5 đỏ giả `preload expose window.api — 0 nhóm`: renderer nạp trước khi preload build xong (race lúc dev build), chạy lại là xanh — chưa sửa gốc. +1 ở P6.3 khoá lời hứa về giọng nhân bản (mục 4.86). +6 ở P6.2 cho màn Giọng đọc: hai phép khoá lỗi cuộn (mục 4.83), một phép khoá **vị trí thanh cuộn** (mục 4.84). Phép kiểm canvas PDF nay hạn 60s và không còn giết cả lượt chạy khi hết giờ (mục 4.85 — đính chính 4.82). P5.1 (nghe thử) và P5.2 (chuột phải) vẫn cần **bấm tay** — CDP không đọc được tiếng |
@@ -1392,7 +1403,9 @@ bằng lý do cứng (license hoặc PyTorch).
 | Mã | Nội dung | Trạng thái |
 |---|---|---|
 | P7.1 | Chương mở giữa trang, `/ActualText`, bảng, câu vắt trang, mục lục nhiều trang | ✅ **Xong** — mục 4.89 |
-| P7.2 | Phát hành 1.3.0 (GitHub Release) + user nhập lại sách cũ | ⬅️ **Tiếp theo** |
+| P7.2 | Phát hành `LN-reader-v1.3.0` | ✅ **Xong** (2026-12-21) — installer + portable + `latest.yml` + blockmap |
+| P7.4 | Tốc độ đọc về 1× khi sang đoạn kế | ✅ **Xong** — mục 4.91, bản 1.3.1 đã đóng gói, chờ phát hành |
+| P7.3 | Phát hành 1.3.1, xem CI job `build` đã xanh chưa; user nhập lại sách cũ rồi nghe thử | ⬅️ **Tiếp theo** |
 
 ⚠️ Sách đã nhập từ bản cũ **giữ nguyên** text và chương cũ (segment dựng lúc
 lưu). Phải xoá sách rồi nhập lại — nhập đè cùng file chỉ mở lại sách đã có.
@@ -3935,6 +3948,18 @@ Cổng 9222 cũng là cổng debug mặc định của Chrome. Chrome đang gi�
 `Unexpected end of JSON input` rồi hết giờ. Đổi cổng (bản đóng gói và bản dev):
 `LN_REMOTE_DEBUG_PORT=9333 pnpm ui-check --packaged`.
 
+### 4.91 `playbackRate` tự về 1× mỗi lần đổi `src`
+
+Theo chuẩn HTML, nạp nguồn mới thì trình duyệt đặt `playbackRate =
+defaultPlaybackRate`. Player đổi `src` ở **mỗi** segment, mà `setRate` chạy trước
+đó nên bị xoá. Sửa: `setRate` đặt **cả hai** thuộc tính. Lỗi có từ P3.2, không test
+nào thấy vì jsdom không làm bước này và `ui-check` chỉ đo ngay sau khi bấm mốc,
+chưa sang đoạn kế. Nay `ui-check` đo thêm `defaultPlaybackRate` (97 phép kiểm).
+
+**Kiểm bản đóng gói khi user đang mở app:** đặt `USERPROFILE` sang thư mục tạm (có
+sẵn `AppData/Roaming` và `AppData/Local`) thì Electron dùng `userData` riêng, không
+vướng khoá một cửa sổ và không đụng thư viện thật.
+
 ---
 
 ## 5. Môi trường — đọc kỹ nếu app không chạy
@@ -4309,7 +4334,7 @@ scripts/
 | ~~Model VieNeu chưa tải thử bằng chính `download.py`~~ | ✅ **đã đóng (P6.4)** | Tải trọn 271 MB bằng `download_voice` + catalog đã ghim, 20/20 file qua sha256, `is_installed` = True, rồi tổng hợp thật. Ghi chú cũ: | Lúc dựng, 13 file được chép tay từ cache HF vào đúng thư mục `voice_dir` để kiểm engine. Đường tải thật (sha256 + tiến độ + huỷ) đã có unit test và dùng chung code với voice Piper, nhưng **chưa ai bấm nút Tải cho voice VieNeu** — sha256/URL đã đối chiếu thật với HF (200 + đúng `content-length`) |
 | `vitest` v2 kéo Vite 5 trong khi project dùng Vite 6 | Thấp | Đã né bằng cách bỏ `vitest.config.ts` khỏi typecheck của renderer. Nâng vitest lên v3 sẽ sạch hơn |
 | Chưa có icon ứng dụng | Thấp | electron-builder đang dùng icon Electron mặc định |
-| CI job `build` chưa chạy tới nơi | TB | Job `check` đã chạy và lộ 2 lỗi (xem mục 4.14). Job `build` (đóng gói + smoke test) vẫn chưa xác nhận lần nào vì `check` fail trước |
+| CI job `build` đỏ vì thiếu `GH_TOKEN` | TB | Đã thêm `--publish never` ở P7.4, chờ lượt CI đầu tiên xác nhận. Ghi chú cũ: Job `check` đã chạy và lộ 2 lỗi (xem mục 4.14). Job `build` (đóng gói + smoke test) vẫn chưa xác nhận lần nào vì `check` fail trước |
 | `@electron/rebuild` là dependency thừa | Thấp | electron-builder đã có sẵn; giữ lại vô hại |
 | Ngưỡng cleaner mới kiểm trên 2 file | Thấp | `minRatio` 0.6, `maxLength` 80, `shortLineRatio` 0.6 đã chạy đúng trên 1 file VI + 1 file EN (60 trang). `minGutterRatio` 0.04 **vẫn chưa kiểm** — chưa có file 2 cột |
 | Chưa có file mẫu nhóm B/C | Thấp | Còn thiếu **PDF 2 cột (B1)** — user xác nhận không có mẫu, `minGutterRatio` 0.04 vẫn chưa được kiểm lần nào. C1 (PDF scan) **đã có** và đã kiểm ở bản đóng gói: báo `PDF_NO_TEXT_LAYER` đúng như thiết kế |

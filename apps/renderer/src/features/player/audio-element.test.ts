@@ -106,6 +106,24 @@ describe('createAudioSink — tốc độ', () => {
     expect(element.playbackRate).toBe(1.5);
     expect(element.preservesPitch).toBe(true);
   });
+
+  it('GIỮ tốc độ khi sang segment kế — nạp nguồn mới không kéo về 1×', async () => {
+    const element = makeElement();
+    // jsdom không làm bước này của chuẩn HTML nên phải giả: gán `src` là đặt lại
+    // `playbackRate` về `defaultPlaybackRate`. Thiếu nó thì test xanh cả khi hỏng.
+    Object.defineProperty(element, 'src', {
+      set: () => {
+        element.playbackRate = element.defaultPlaybackRate;
+      },
+    });
+    const sink = createAudioSink(element, events());
+
+    sink.setRate(2);
+    await sink.play(new ArrayBuffer(8), 0);
+    await sink.play(new ArrayBuffer(8), 0);
+
+    expect(element.playbackRate).toBe(2);
+  });
 });
 
 describe('createAudioSink — vị trí', () => {

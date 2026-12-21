@@ -1685,6 +1685,8 @@ const checkPlayer = async (cdp) => {
         // Giá trị đã tới thẻ audio thật chưa — mắt xích cuối của chuỗi
         audioRate: audio === null ? null : audio.playbackRate,
         pitch: audio === null ? null : audio.preservesPitch,
+        // Nạp nguồn mới (= sang segment kế) thì Chromium kéo playbackRate về đây
+        nextRate: audio === null ? null : audio.defaultPlaybackRate,
       };
     })()
   `);
@@ -1692,6 +1694,7 @@ const checkPlayer = async (cdp) => {
   check('bấm mốc thì nút hiện đúng tốc độ vừa chọn', afterRate?.label?.includes('3×') === true, afterRate?.label);
   check('chọn xong thì menu đóng lại', afterRate?.closed === true, String(afterRate?.closed));
   check('tốc độ 3× tới được thẻ audio thật', afterRate?.audioRate === 3, String(afterRate?.audioRate));
+  check('segment kế vẫn giữ 3×', afterRate?.nextRate === 3, String(afterRate?.nextRate));
   check('preservesPitch vẫn bật ở 3×', afterRate?.pitch === true, String(afterRate?.pitch));
 
   // Phím tắt: gửi sự kiện bàn phím thật vào `window` như Chromium sinh ra.

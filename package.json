@@ -1,6 +1,6 @@
 {
   "name": "ln-reader",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "type": "module",
   "description": "Electron desktop app đọc Light Novel với TTS local, phụ đề sync theo từ",

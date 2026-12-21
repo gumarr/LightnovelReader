@@ -20,6 +20,11 @@ export type TextLine = {
    * chỉ chapter detector dùng để so với cỡ chữ thân bài.
    */
   fontSize?: number;
+  /**
+   * Các mảnh chữ của dòng, chỉ có khi dòng có khoảng hở ngang rất rộng — dấu
+   * hiệu của hàng bảng. Xem `cleaner/tables.ts`.
+   */
+  cells?: TextLine[];
 };
 
 export type Page = {

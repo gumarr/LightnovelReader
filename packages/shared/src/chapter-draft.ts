@@ -24,6 +24,18 @@ export type ChapterDraft = {
   pageStart: number;
   pageEnd: number;
   /**
+   * Chương mở **giữa** trang `pageStart`: chỉ số dòng gốc của tiêu đề. Phần
+   * trên thuộc chương trước. Không có = mở từ đầu trang. Chỉ PDF có.
+   */
+  lineStart?: number | undefined;
+  /**
+   * Chương **kế** mở giữa trang `pageEnd` của chương này, tại dòng này —
+   * phần từ đó trở đi không thuộc chương này. Lưu ngay trên chương (không suy
+   * từ chương kế lúc lưu) vì chương kế có thể bị loại trừ hoặc xoá, mà nội
+   * dung của nó vẫn không được lọt vào đây.
+   */
+  lineEnd?: number | undefined;
+  /**
    * Điểm tin cậy từ detector. 0 = fallback chia đều theo trang.
    * `undefined` = chương do user tự tạo (tách/gộp), không còn ý nghĩa "tin cậy".
    *
@@ -68,9 +80,33 @@ export const nextDraftId = (existing: readonly ChapterDraft[]): string => {
   return `c${max + 1}`;
 };
 
-/** Sắp theo trang bắt đầu — thứ tự hiển thị luôn là thứ tự đọc */
+/** Sắp theo trang (rồi dòng) bắt đầu — thứ tự hiển thị luôn là thứ tự đọc */
 const sortByPage = (chapters: readonly ChapterDraft[]): ChapterDraft[] =>
-  [...chapters].sort((a, b) => a.pageStart - b.pageStart || a.pageEnd - b.pageEnd);
+  [...chapters].sort(
+    (a, b) =>
+      a.pageStart - b.pageStart ||
+      (a.lineStart ?? 0) - (b.lineStart ?? 0) ||
+      a.pageEnd - b.pageEnd,
+  );
+
+/**
+ * Hai chương chia nhau một trang mà không chồng dòng: `previous` dừng trước
+ * (hoặc đúng) chỗ `next` mở. Dừng trước là trường hợp chương ở giữa bị loại.
+ */
+const sharesPage = (previous: ChapterDraft, next: ChapterDraft): boolean =>
+  previous.pageEnd === next.pageStart &&
+  previous.lineEnd !== undefined &&
+  next.lineStart !== undefined &&
+  previous.lineEnd <= next.lineStart;
+
+/** Giữ field optional đúng kiểu `exactOptionalPropertyTypes`: không có thì bỏ hẳn */
+const lineFields = (
+  lineStart: number | undefined,
+  lineEnd: number | undefined,
+): Pick<ChapterDraft, 'lineStart' | 'lineEnd'> => ({
+  ...(lineStart === undefined ? {} : { lineStart }),
+  ...(lineEnd === undefined ? {} : { lineEnd }),
+});
 
 /**
  * Gộp một chương vào chương ngay trước nó.
@@ -96,6 +132,8 @@ export const mergeWithPrevious = (
     title: previous.title,
     pageStart: Math.min(previous.pageStart, current.pageStart),
     pageEnd: Math.max(previous.pageEnd, current.pageEnd),
+    // Đầu lấy của chương trước, đuôi lấy của chương sau
+    ...lineFields(previous.lineStart, current.lineEnd),
     // Vùng trang đã khác vùng detector chấm điểm → điểm cũ không còn nghĩa
     excluded: previous.excluded,
   };
@@ -122,11 +160,13 @@ export const splitAt = (
   if (!Number.isInteger(atPage)) return sorted;
   if (atPage <= target.pageStart || atPage > target.pageEnd) return sorted;
 
+  // Tách ở ranh giới trang: nửa đầu giữ dòng mở chương, nửa sau giữ dòng kết
   const first: ChapterDraft = {
     id: target.id,
     title: target.title,
     pageStart: target.pageStart,
     pageEnd: atPage - 1,
+    ...lineFields(target.lineStart, undefined),
     excluded: target.excluded,
   };
 
@@ -136,6 +176,7 @@ export const splitAt = (
     title: '',
     pageStart: atPage,
     pageEnd: target.pageEnd,
+    ...lineFields(undefined, target.lineEnd),
     excluded: target.excluded,
   };
 
@@ -240,6 +281,8 @@ export const validateDraft = (
   for (let i = 1; i < active.length; i += 1) {
     const previous = active[i - 1]!;
     const current = active[i]!;
+
+    if (sharesPage(previous, current)) continue;
 
     if (current.pageStart <= previous.pageEnd) {
       issues.push({

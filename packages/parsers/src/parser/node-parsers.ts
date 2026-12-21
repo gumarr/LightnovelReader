@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { constants as zlibConstants, inflateSync } from 'node:zlib';
 import mammoth from 'mammoth';
 import { createDocxParser, type DocxConverter } from './docx.js';
 import { createPdfParser, type PdfLoader } from './pdf.js';
@@ -145,6 +146,17 @@ export const nodeDocxConverter: DocxConverter = async (filePath: string) => {
   return { html: value };
 };
 
+/**
+ * Flate cho ActualText. `Z_SYNC_FLUSH` để stream bị cắt cụt (PDF hay ghi
+ * thiếu vài byte cuối) vẫn ra phần đã giải được — pdfjs cũng khoan dung y
+ * như vậy, nếu mình khắt khe hơn thì file pdfjs đọc được lại import lỗi.
+ */
+const nodeInflate = (data: Uint8Array): Uint8Array =>
+  inflateSync(data, { finishFlush: zlibConstants.Z_SYNC_FLUSH });
+
 /** Registry dùng trong main process, đã nối thư viện thật */
 export const createNodeParserRegistry = (): ParserRegistry =>
-  createRegistry([createPdfParser(nodePdfLoader), createDocxParser(nodeDocxConverter)]);
+  createRegistry([
+    createPdfParser(nodePdfLoader, { inflate: nodeInflate }),
+    createDocxParser(nodeDocxConverter),
+  ]);

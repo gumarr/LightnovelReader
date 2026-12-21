@@ -8,7 +8,7 @@ import type {
 } from '@ln/shared';
 import { useImportStore } from '@/stores/import-store';
 import { ChapterRow } from './ChapterRow';
-import { rangeSize } from './confidence';
+import { countPages } from './confidence';
 
 /**
  * Màn "Xác nhận cấu trúc chương".
@@ -63,7 +63,7 @@ export const ChapterConfirm = ({
   const globalIssues = useMemo(() => issues.filter((i) => i.chapterId === undefined), [issues]);
 
   const kept = chapters.filter((c) => !c.excluded);
-  const keptPages = kept.reduce((sum, c) => sum + rangeSize(c.pageStart, c.pageEnd), 0);
+  const keptPages = countPages(kept);
 
   // Số thứ tự chỉ đếm chương được giữ — user thấy đúng thứ tự sách sẽ có
   const displayIndexes = new Map<string, number>();

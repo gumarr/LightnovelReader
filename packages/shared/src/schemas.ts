@@ -135,6 +135,8 @@ export const chapterPreviewRequestSchema = z.object({
   chapterId: z.string().min(1).max(64),
   pageStart: z.number().int().positive(),
   pageEnd: z.number().int().positive(),
+  lineStart: z.number().int().nonnegative().optional(),
+  lineEnd: z.number().int().nonnegative().optional(),
   maxChars: z.number().int().positive().max(2000).optional(),
 });
 
@@ -143,6 +145,8 @@ export const chapterDraftSchema = z.object({
   title: z.string().max(500),
   pageStart: z.number().int().positive(),
   pageEnd: z.number().int().positive(),
+  lineStart: z.number().int().nonnegative().optional(),
+  lineEnd: z.number().int().nonnegative().optional(),
   confidence: z.number().optional(),
   excluded: z.boolean(),
 });

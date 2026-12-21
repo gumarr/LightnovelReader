@@ -83,6 +83,9 @@ export type ChapterPreviewRequest = {
   chapterId: string;
   pageStart: number;
   pageEnd: number;
+  /** Xem `ChapterDraft.lineStart` / `lineEnd` */
+  lineStart?: number | undefined;
+  lineEnd?: number | undefined;
   /** Số ký tự tối đa trả về */
   maxChars?: number;
 };

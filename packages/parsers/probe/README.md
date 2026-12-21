@@ -31,10 +31,15 @@ Không có file trong `samples/pdf/` thì tự bỏ qua, không báo lỗi.
 | `cleaner-real.test.ts` | Dòng thô → sau strip header/footer → số khối; dòng bị loại; text đã sạch |
 | `detector-real.test.ts` | Chương phát hiện + **bảng điểm từng tín hiệu** cho top ứng viên |
 | `parser-real.test.ts` | Trọn đường đi file → parser → cleaner → detector → segmenter, cả 4 file |
+| `folder-real.test.ts` | Báo cáo `/detect` đầy đủ cho **mọi file trong một thư mục bất kỳ** — đặt `PROBE_DIR` |
+
+```bash
+PROBE_DIR="D:/thu/muc/pdf" npx vitest run -c packages/parsers/probe/vitest.config.ts folder-real
+```
 
 ## Đã tìm ra lỗi gì
 
-Chín lỗi thật mà unit test không lộ — đây là lý do thư mục này tồn tại:
+Những lỗi thật mà unit test không lộ — đây là lý do thư mục này tồn tại:
 
 **Từ P1.2–P1.3:**
 
@@ -64,5 +69,13 @@ Chín lỗi thật mà unit test không lộ — đây là lý do thư mục nà
 
 Hai lỗi này `probe/` **không** bắt được: nó chạy dưới vitest/Node nên pdfjs tự
 xoay xở được. Phải build `.exe` rồi gọi IPC qua CDP — xem PROGRESS.md mục 4.19.
+
+**Từ P7.1 (10 PDF in từ web bằng Chrome, xem PROGRESS.md mục 4.89):**
+
+- **Mất dấu tiếng Việt** — chữ thật chỉ nằm ở `/ActualText`, thứ pdfjs bỏ qua.
+- **Mất dấu cách** — Skia ghi dấu cách thành item riêng cao 0pt.
+- **Bỏ sót chương mở giữa trang** — detector chỉ nhìn đầu trang.
+- **Mục lục không số trang, dài nhiều trang** thành chương giả.
+- **Câu vắt qua hai trang bị cắt đôi**, bảng bị đọc xen kẽ ô.
 
 Mỗi lỗi đều có test khoá lại trong `src/`, dùng đúng dữ liệu gặp trong file thật.

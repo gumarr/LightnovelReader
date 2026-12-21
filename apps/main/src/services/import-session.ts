@@ -2,6 +2,8 @@ import { basename, extname } from 'node:path';
 import {
   cleanPages,
   detectChapters,
+  textInRange,
+  type ChapterRange,
   type CleanedPage,
   type DetectedChapter,
   type ParsedDocument,
@@ -66,14 +68,30 @@ export const suggestTitle = (filePath: string): string => {
 
 /** Chuyển kết quả detector thành bản nháp user sửa được */
 export const toDrafts = (chapters: readonly DetectedChapter[]): ChapterDraft[] =>
-  chapters.map((chapter, index) => ({
-    id: `c${index + 1}`,
-    title: chapter.title.trim(),
-    pageStart: chapter.pageStart,
-    pageEnd: chapter.pageEnd,
-    confidence: chapter.confidence,
-    excluded: false,
-  }));
+  chapters.map((chapter, index) => {
+    const next = chapters[index + 1];
+    const lineEnd = next?.pageStart === chapter.pageEnd ? next.lineStart : undefined;
+    return {
+      id: `c${index + 1}`,
+      title: chapter.title.trim(),
+      pageStart: chapter.pageStart,
+      pageEnd: chapter.pageEnd,
+      ...(chapter.lineStart === undefined ? {} : { lineStart: chapter.lineStart }),
+      ...(lineEnd === undefined ? {} : { lineEnd }),
+      confidence: chapter.confidence,
+      excluded: false,
+    };
+  });
+
+/** Chỗ cắt giữa trang cho cleaner: trang → các dòng mở chương */
+export const cutsOf = (chapters: readonly DetectedChapter[]): Map<number, number[]> => {
+  const cuts = new Map<number, number[]>();
+  for (const chapter of chapters) {
+    if (chapter.lineStart === undefined) continue;
+    cuts.set(chapter.pageStart, [...(cuts.get(chapter.pageStart) ?? []), chapter.lineStart]);
+  }
+  return cuts;
+};
 
 /**
  * Lấy vài dòng đầu của một khoảng trang.
@@ -83,19 +101,18 @@ export const toDrafts = (chapters: readonly DetectedChapter[]): ChapterDraft[] =
  */
 export const previewOfRange = (
   cleaned: readonly CleanedPage[],
-  pageStart: number,
-  pageEnd: number,
+  range: ChapterRange,
   maxChars: number = DEFAULT_PREVIEW_CHARS,
 ): string => {
   const parts: string[] = [];
   let length = 0;
 
   for (const page of cleaned) {
-    if (page.pageNumber < pageStart) continue;
-    if (page.pageNumber > pageEnd) break;
+    if (page.pageNumber < range.pageStart) continue;
+    if (page.pageNumber > range.pageEnd) break;
     if (page.isTableOfContents === true) continue;
 
-    const text = page.text.trim();
+    const text = textInRange(page, range).trim();
     if (text.length === 0) continue;
 
     parts.push(text);
@@ -132,13 +149,15 @@ export const createImportSessionStore = (options: ImportSessionOptions): ImportS
     async create(filePath) {
       const parser = options.registry.require(filePath);
       const document = await parser.parse(filePath);
-      const cleaned = cleanPages(document.pages);
 
       const chapters = detectChapters({
         pages: document.pages,
         outline: document.outline,
         totalPages: document.totalPages,
       });
+      // Làm sạch sau khi detect: trang có chương mở giữa trang phải được làm
+      // sạch theo từng phần, nếu không đuôi chương trước dính vào tiêu đề sau
+      const cleaned = cleanPages(document.pages, { cuts: cutsOf(chapters) });
 
       counter += 1;
       const id = `imp${counter}`;

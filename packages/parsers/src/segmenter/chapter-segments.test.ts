@@ -268,3 +268,56 @@ describe('buildChapterSegments — neo DOCX', () => {
     expect(segments[0]?.anchor.kind).toBe('docx');
   });
 });
+
+describe('chương mở/kết giữa trang', () => {
+  const shared: CleanedPage = {
+    pageNumber: 10,
+    text: 'Đuôi Act I.\nAct II\nĐầu Act II.',
+    parts: [
+      { lineStart: 0, text: 'Đuôi Act I.' },
+      { lineStart: 26, text: 'Act II\nĐầu Act II.' },
+    ],
+  };
+
+  it('mỗi chương chỉ lấy phần của mình trên trang chung', () => {
+    const texts = (range: { pageStart: number; pageEnd: number; lineStart?: number; lineEnd?: number }) =>
+      buildChapterSegments({ cleaned: [shared], format: 'pdf', ...range }).map((s) => s.text);
+
+    expect(texts({ pageStart: 4, pageEnd: 10, lineEnd: 26 })).toEqual(['Đuôi Act I.']);
+    expect(texts({ pageStart: 10, pageEnd: 18, lineStart: 26 })).toEqual(['Act II', 'Đầu Act II.']);
+  });
+});
+
+describe('câu vắt qua hai trang', () => {
+  const pages = [
+    page(4, [line('vì họ chưa có vinh quang nào, và', 700)]),
+    page(5, [line('hạn đăng ký sắp đóng. Cô bé buồn bã.', 80)]),
+  ];
+  const input = {
+    cleaned: [
+      cleaned(4, 'vì họ chưa có vinh quang nào, và'),
+      { ...cleaned(5, 'hạn đăng ký sắp đóng. Cô bé buồn bã.'), continuesPrevious: true },
+    ],
+    pages,
+    pageStart: 4,
+    pageEnd: 5,
+    format: 'pdf' as const,
+  };
+
+  it('kéo trọn câu về trang trước, phần còn lại ở trang sau, không mất/lặp chữ', () => {
+    const segments = buildChapterSegments(input);
+    expect(segments.map((s) => s.text)).toEqual([
+      'vì họ chưa có vinh quang nào, và hạn đăng ký sắp đóng.',
+      'Cô bé buồn bã.',
+    ]);
+    expect(segments.map((s) => s.anchor)).toMatchObject([
+      { page: 4, rects: [{ y: 700 }] },
+      { page: 5, rects: [{ y: 80 }] },
+    ]);
+  });
+
+  it('không kéo chữ từ trang ngoài chương', () => {
+    const segments = buildChapterSegments({ ...input, pageEnd: 4 });
+    expect(segments.map((s) => s.text)).toEqual(['vì họ chưa có vinh quang nào, và']);
+  });
+});

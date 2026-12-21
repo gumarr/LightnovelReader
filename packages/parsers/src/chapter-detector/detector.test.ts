@@ -274,3 +274,64 @@ describe('scoreCandidates — phục vụ /detect', () => {
     }
   });
 });
+
+describe('tiêu đề giữa trang (bộ PDF tóm tắt Genshin)', () => {
+  /** Trang thân bài, thay các dòng `at` bằng tiêu đề chữ to */
+  const pageWithHeadings = (pageNumber: number, headings: Record<number, string>): Page => {
+    const page = bodyPage(pageNumber);
+    for (const [index, text] of Object.entries(headings)) {
+      const i = Number(index);
+      page.lines[i] = { ...page.lines[i]!, text, fontSize: 16, height: 16 };
+    }
+    return page;
+  };
+
+  it('nhận tiêu đề ở cuối trang, trang đó thuộc cả hai chương', () => {
+    const pages = [
+      pageWithHeadings(1, { 0: 'Act I: Người Lạ Bắt Lấy Gió' }),
+      bodyPage(2),
+      pageWithHeadings(3, { 26: 'Act II: Vì Một Ngày Mai Không Rơi Lệ (For a Tomorrow Without', 27: 'Tears) — phiên bản 1.0' }),
+      bodyPage(4),
+    ];
+    const chapters = detectChapters(source(pages));
+
+    expect(chapters).toHaveLength(2);
+    expect(chapters[0]).toMatchObject({ pageStart: 1, pageEnd: 3 });
+    expect(chapters[0]?.lineStart).toBeUndefined();
+    expect(chapters[1]).toMatchObject({
+      pageStart: 3,
+      pageEnd: 4,
+      lineStart: 26,
+      title: 'Act II: Vì Một Ngày Mai Không Rơi Lệ (For a Tomorrow Without Tears) — phiên bản 1.0',
+    });
+  });
+
+  it('hai tiêu đề trên cùng một trang ra hai chương', () => {
+    const pages = [pageWithHeadings(1, { 0: 'Chương I: Liyue', 16: 'Act I: Vùng Đất Giữa Rừng Đá' }), bodyPage(2)];
+    expect(detectChapters(source(pages))).toMatchObject([
+      { title: 'Chương I: Liyue', pageStart: 1, pageEnd: 1 },
+      { title: 'Act I: Vùng Đất Giữa Rừng Đá', pageStart: 1, pageEnd: 2, lineStart: 16 },
+    ]);
+  });
+
+  it('câu văn ngắt dòng ra "Act II." / "Chương III: …" cỡ chữ thân bài không thành chương', () => {
+    const page = bodyPage(2);
+    page.lines[14] = { ...page.lines[14]!, text: 'Act II.' };
+    page.lines[20] = { ...page.lines[20]!, text: 'Chương III: người họ vẫn gọi là “Nahida”' };
+    const pages = [pageWithHeadings(1, { 0: 'Act I: Mở' }), page, bodyPage(3)];
+    expect(detectChapters(source(pages))).toHaveLength(1);
+  });
+
+  it('tiêu đề cỡ chữ thân bài giữa trang vẫn nhận khi có khoảng trắng lớn phía trên', () => {
+    const page = bodyPage(2);
+    page.lines[14] = { ...page.lines[14]!, text: 'Chương 2: Trở về' };
+    for (let i = 14; i < page.lines.length; i += 1) page.lines[i]!.y += 40;
+    const pages = [pageWithHeadings(1, { 0: 'Chương 1: Ra đi' }), page, bodyPage(3)];
+    expect(detectChapters(source(pages)).map((c) => c.title)).toEqual(['Chương 1: Ra đi', 'Chương 2: Trở về']);
+  });
+
+  it('gạch nối cuối dòng tiêu đề được giữ khi nối', () => {
+    const pages = [pageWithHeadings(1, { 0: 'Song of the Welkin Moon — Nod-', 1: 'Krai' }), bodyPage(2)];
+    expect(detectChapters(source(pages))[0]?.title).toBe('Song of the Welkin Moon — Nod-Krai');
+  });
+});

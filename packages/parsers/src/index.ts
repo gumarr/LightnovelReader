@@ -8,7 +8,14 @@ export {
 } from './segmenter/chapter-segments.js';
 
 export type { Page, TextLine } from './cleaner/types.js';
-export { cleanPages, cleanText, type CleanOptions, type CleanedPage } from './cleaner/cleaner.js';
+export {
+  cleanPages,
+  cleanText,
+  textInRange,
+  type ChapterRange,
+  type CleanOptions,
+  type CleanedPage,
+} from './cleaner/cleaner.js';
 export {
   stripHeadersFooters,
   findRepeatedKeys,
@@ -55,6 +62,7 @@ export { scorePosition, scoreSparsePage } from './chapter-detector/signals/posit
 export {
   isTableOfContents,
   looksLikeTocEntry,
+  tableOfContentsPages,
   type TocOptions,
 } from './chapter-detector/signals/toc.js';
 

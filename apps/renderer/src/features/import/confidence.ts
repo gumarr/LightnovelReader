@@ -72,3 +72,14 @@ export const rangeLabel = (
 /** Số trang/đoạn của một chương, dùng ở dòng tóm tắt */
 export const rangeSize = (pageStart: number, pageEnd: number): number =>
   Math.max(pageEnd - pageStart + 1, 0);
+
+/** Tổng số trang của nhiều chương — trang hai chương dùng chung chỉ tính một lần */
+export const countPages = (
+  chapters: readonly { pageStart: number; pageEnd: number }[],
+): number => {
+  const pages = new Set<number>();
+  for (const { pageStart, pageEnd } of chapters) {
+    for (let page = pageStart; page <= pageEnd; page += 1) pages.add(page);
+  }
+  return pages.size;
+};

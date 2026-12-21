@@ -55,6 +55,12 @@ export type DetectedChapter = {
   pageEnd: number;
   /** Điểm của ứng viên sinh ra chương này. Fallback theo trang = 0 */
   confidence: number;
+  /**
+   * Chương mở **giữa trang** `pageStart`: chỉ số dòng tiêu đề trong
+   * `Page.lines`. Các dòng phía trên thuộc chương trước (khi đó `pageEnd` của
+   * chương trước = `pageStart` này). Không có = chương mở từ đầu trang.
+   */
+  lineStart?: number;
 };
 
 export type DetectSource = {

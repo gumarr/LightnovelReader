@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPages, cleanText } from './cleaner.js';
+import { cleanPages, cleanText, textInRange } from './cleaner.js';
 import type { Page, TextLine } from './types.js';
 
 const PAGE_WIDTH = 595;
@@ -160,5 +160,90 @@ describe('cleanPages — pipeline đầy đủ', () => {
     cleanPages(pages);
 
     expect(pages.map((p) => p.lines.length)).toEqual(before);
+  });
+});
+
+/** Trang thân bài kiểu PDF in từ web: 5 dòng đầy, dòng cách 18pt */
+const webPage = (pageNumber: number, texts: string[]): Page => ({
+  pageNumber,
+  width: PAGE_WIDTH,
+  height: PAGE_HEIGHT,
+  lines: texts.map((text, i) => ({
+    text,
+    x: 57,
+    y: 150 + i * 18,
+    width: text.length * 5,
+    height: 11.5,
+    fontSize: 11.5,
+  })),
+});
+
+const FULL = 'Một dòng thân bài dài kín bề ngang trang giấy, chưa hết câu nên còn chảy tiếp sang';
+
+describe('ranh giới khối theo bố cục', () => {
+  it('tiêu đề không chấm câu tách khỏi thân bài; tiêu đề hai dòng liền làm một', () => {
+    const heading = (text: string, y: number, fontSize: number): TextLine => ({
+      ...line(text, 57, y, text.length * 7),
+      height: fontSize,
+      fontSize,
+    });
+    const page: Page = {
+      ...webPage(10, []),
+      lines: [
+        heading('Act II: Vì Một Ngày Mai Không Rơi Lệ (For a Tomorrow Without', 135, 16),
+        heading('Tears) — phiên bản 1.0', 160, 16),
+        heading('Bối cảnh trước Act', 197, 12.5),
+        ...webPage(10, [FULL, FULL, 'Hết đoạn.']).lines.map((l, i) => ({ ...l, y: 227 + i * 18 })),
+      ],
+    };
+
+    const [cleaned] = cleanPages([page]);
+    expect(cleaned?.text.split('\n')).toEqual([
+      'Act II: Vì Một Ngày Mai Không Rơi Lệ (For a Tomorrow Without Tears) — phiên bản 1.0',
+      'Bối cảnh trước Act',
+      `${FULL} ${FULL} Hết đoạn.`,
+    ]);
+  });
+
+  it('dòng xuống hàng giữa câu bắt đầu bằng ngoặc kép vẫn nối vào câu', () => {
+    const [cleaned] = cleanPages([webPage(4, [FULL, FULL, '“thượng lộ bình an”. Navia tiết lộ.'])]);
+    expect(cleaned?.text).toBe(`${FULL} ${FULL} “thượng lộ bình an”. Navia tiết lộ.`);
+  });
+
+  it('dòng trước còn thừa chỗ thì ngoặc kép là lời thoại mới', () => {
+    const [cleaned] = cleanPages([webPage(4, [FULL, 'Cô ấy nói', '“Sao, ghen à?”', FULL, 'Hết.'])]);
+    expect(cleaned?.text.split('\n')).toContain('“Sao, ghen à?”');
+  });
+});
+
+describe('chỗ cắt giữa trang', () => {
+  it('chia trang thành phần theo dòng gốc, textInRange lấy đúng phần của chương', () => {
+    const page = webPage(10, ['Đuôi chương trước.', 'Chương Hai', 'Đầu chương sau.']);
+    const [cleaned] = cleanPages([page], { cuts: new Map([[10, [1]]]) });
+
+    expect(cleaned?.parts?.map((p) => p.lineStart)).toEqual([0, 1]);
+    expect(textInRange(cleaned!, { pageStart: 5, pageEnd: 10, lineEnd: 1 })).toBe('Đuôi chương trước.');
+    expect(textInRange(cleaned!, { pageStart: 10, pageEnd: 12, lineStart: 1 })).not.toContain('Đuôi');
+  });
+});
+
+describe('câu vắt qua hai trang', () => {
+  const full = (n: number): string[] => Array.from({ length: n }, () => FULL);
+
+  it('đánh dấu trang mở đầu bằng phần tiếp', () => {
+    const pages = [webPage(1, full(6)), webPage(2, ['hạn đăng ký sắp đóng.', ...full(5)])];
+    expect(cleanPages(pages)[1]?.continuesPrevious).toBe(true);
+  });
+
+  it('không đánh dấu khi câu trước đã hết, hoặc trang mới mở bằng tiêu đề/gạch đầu dòng', () => {
+    const ended = [webPage(1, [...full(5), `${FULL}.`]), webPage(2, full(6))];
+    expect(cleanPages(ended)[1]?.continuesPrevious).toBeUndefined();
+
+    const bullet = [webPage(1, full(6)), webPage(2, ['- Mục mới', ...full(5)])];
+    expect(cleanPages(bullet)[1]?.continuesPrevious).toBeUndefined();
+
+    const next = webPage(2, ['Act III', ...full(5)]);
+    next.lines[0] = { ...next.lines[0]!, fontSize: 16, height: 16 };
+    expect(cleanPages([webPage(1, full(6)), next])[1]?.continuesPrevious).toBeUndefined();
   });
 });

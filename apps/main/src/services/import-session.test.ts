@@ -3,6 +3,7 @@ import { createRegistry, ParseError, type DocumentParser, type Page } from '@ln/
 import type { CleanedPage } from '@ln/parsers';
 import {
   createImportSessionStore,
+  cutsOf,
   previewOfRange,
   suggestTitle,
   toDrafts,
@@ -95,6 +96,43 @@ describe('toDrafts', () => {
   });
 });
 
+describe('chương mở giữa trang', () => {
+  const chapters = [
+    { index: 0, title: 'Act I', pageStart: 1, pageEnd: 3, confidence: 4 },
+    { index: 1, title: 'Act II', pageStart: 3, pageEnd: 5, lineStart: 12, confidence: 4 },
+    { index: 2, title: 'Act III', pageStart: 6, pageEnd: 9, confidence: 4 },
+  ];
+
+  it('toDrafts đặt dòng kết của chương trước bằng dòng mở của chương sau', () => {
+    const [first, second, third] = toDrafts(chapters);
+    expect(first).toMatchObject({ pageEnd: 3, lineEnd: 12 });
+    expect(first?.lineStart).toBeUndefined();
+    expect(second?.lineStart).toBe(12);
+    // Act III mở ở đầu trang mới nên Act II lấy trọn trang 5
+    expect(second?.lineEnd).toBeUndefined();
+    expect(third?.lineStart).toBeUndefined();
+  });
+
+  it('cutsOf chỉ gồm trang có chương mở giữa trang', () => {
+    expect([...cutsOf(chapters)]).toEqual([[3, [12]]]);
+  });
+
+  it('preview không lẫn phần đuôi của chương trước', () => {
+    const shared: CleanedPage[] = [
+      {
+        pageNumber: 3,
+        text: 'Đuôi Act I.\nĐầu Act II.',
+        parts: [
+          { lineStart: 0, text: 'Đuôi Act I.' },
+          { lineStart: 12, text: 'Đầu Act II.' },
+        ],
+      },
+    ];
+    expect(previewOfRange(shared, { pageStart: 3, pageEnd: 5, lineStart: 12 })).toBe('Đầu Act II.');
+    expect(previewOfRange(shared, { pageStart: 1, pageEnd: 3, lineEnd: 12 })).toBe('Đuôi Act I.');
+  });
+});
+
 describe('previewOfRange', () => {
   const pages = cleaned([
     { pageNumber: 1, text: 'Trang một.' },
@@ -103,12 +141,12 @@ describe('previewOfRange', () => {
   ]);
 
   it('chỉ lấy trang trong khoảng', () => {
-    expect(previewOfRange(pages, 2, 3)).toBe('Trang hai. Trang ba.');
+    expect(previewOfRange(pages, { pageStart: 2, pageEnd: 3 })).toBe('Trang hai. Trang ba.');
   });
 
   it('gộp nhiều trang thành một dòng chảy', () => {
     const multiline = cleaned([{ pageNumber: 1, text: 'Dòng một.\nDòng hai.' }]);
-    expect(previewOfRange(multiline, 1, 1)).toBe('Dòng một. Dòng hai.');
+    expect(previewOfRange(multiline, { pageStart: 1, pageEnd: 1 })).toBe('Dòng một. Dòng hai.');
   });
 
   it('bỏ qua trang mục lục — preview không được là danh sách chương', () => {
@@ -116,7 +154,7 @@ describe('previewOfRange', () => {
       { pageNumber: 1, text: '', toc: true },
       { pageNumber: 2, text: 'Nội dung thật.' },
     ]);
-    expect(previewOfRange(withToc, 1, 2)).toBe('Nội dung thật.');
+    expect(previewOfRange(withToc, { pageStart: 1, pageEnd: 2 })).toBe('Nội dung thật.');
   });
 
   it('bỏ qua trang rỗng để chương mở đầu bằng trang bìa vẫn có preview', () => {
@@ -124,16 +162,16 @@ describe('previewOfRange', () => {
       { pageNumber: 1, text: '   ' },
       { pageNumber: 2, text: 'Nội dung thật.' },
     ]);
-    expect(previewOfRange(withBlank, 1, 2)).toBe('Nội dung thật.');
+    expect(previewOfRange(withBlank, { pageStart: 1, pageEnd: 2 })).toBe('Nội dung thật.');
   });
 
   it('vùng trang không có text trả chuỗi rỗng, không ném lỗi', () => {
-    expect(previewOfRange(cleaned([{ pageNumber: 1, text: '' }]), 1, 1)).toBe('');
+    expect(previewOfRange(cleaned([{ pageNumber: 1, text: '' }]), { pageStart: 1, pageEnd: 1 })).toBe('');
   });
 
   it('cắt ở ranh giới từ và thêm dấu …', () => {
     const long = cleaned([{ pageNumber: 1, text: 'alpha bravo charlie delta echo foxtrot' }]);
-    const result = previewOfRange(long, 1, 1, 20);
+    const result = previewOfRange(long, { pageStart: 1, pageEnd: 1 }, 20);
 
     expect(result.endsWith('…')).toBe(true);
     expect(result.length).toBeLessThanOrEqual(21);
@@ -142,7 +180,7 @@ describe('previewOfRange', () => {
   });
 
   it('không thêm … khi text vừa đủ ngắn', () => {
-    expect(previewOfRange(pages, 1, 1)).toBe('Trang một.');
+    expect(previewOfRange(pages, { pageStart: 1, pageEnd: 1 })).toBe('Trang một.');
   });
 
   it('dừng đọc sớm khi đã đủ ký tự, không quét hết chương 200 trang', () => {
@@ -152,7 +190,7 @@ describe('previewOfRange', () => {
         text: `Trang ${i + 1} có nội dung khá dài để nhanh đầy hạn mức preview.`,
       })),
     );
-    const result = previewOfRange(many, 1, 200, 100);
+    const result = previewOfRange(many, { pageStart: 1, pageEnd: 200 }, 100);
     expect(result.length).toBeLessThanOrEqual(101);
   });
 });

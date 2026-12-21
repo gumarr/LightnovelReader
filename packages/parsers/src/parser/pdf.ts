@@ -1,6 +1,8 @@
 import type { BookFormat } from '@ln/shared';
+import { CELL_GAP_RATIO } from '../cleaner/tables.js';
 import type { Page, TextLine } from '../cleaner/types.js';
 import type { OutlineEntry } from '../chapter-detector/types.js';
+import { createObjectReader, type Inflate, type PdfObjectReader } from './actual-text.js';
 import { ParseError, type DocumentParser, type ParsedDocument, type ParseOptions } from './types.js';
 
 /**
@@ -35,7 +37,9 @@ type PdfTextItem = {
 
 type PdfPage = {
   getViewport(params: { scale: number }): { width: number; height: number };
-  getTextContent(): Promise<{ items: unknown[] }>;
+  getTextContent(params?: { includeMarkedContent?: boolean }): Promise<{ items: unknown[] }>;
+  /** Tham chiếu object của trang — cần để tự đọc ActualText */
+  ref?: { num: number; gen: number } | null;
 };
 
 type PdfDocument = {
@@ -45,6 +49,8 @@ type PdfDocument = {
   getOutline(): Promise<PdfOutlineItem[] | null>;
   getDestination(id: string): Promise<unknown[] | null>;
   getPageIndex(ref: unknown): Promise<number>;
+  /** Byte thô của cả file. Chỉ dùng khi có `inflate` để đọc ActualText */
+  getData?(): Promise<Uint8Array>;
 };
 
 type PdfOutlineItem = {
@@ -70,6 +76,90 @@ const isTextItem = (item: unknown): item is PdfTextItem => {
   );
 };
 
+type MarkedContentItem = { type: string };
+
+const isMarkedContent = (item: unknown): item is MarkedContentItem =>
+  typeof item === 'object' &&
+  item !== null &&
+  typeof (item as Record<string, unknown>)['type'] === 'string' &&
+  !('str' in item);
+
+/**
+ * Thay phần text bên trong mỗi `BDC … /ActualText … EMC` bằng chính ActualText.
+ *
+ * `marked` là danh sách BDC của trang theo thứ tự (xem `actual-text.ts`).
+ * Số BDC phải **bằng đúng** số marker `beginMarkedContentProps` pdfjs trả về,
+ * nếu không thì không biết BDC nào ứng với marker nào → trả items nguyên
+ * trạng (bỏ marker), chấp nhận text lỗi dấu thay vì gán nhầm chữ.
+ */
+export const applyActualText = (
+  items: readonly unknown[],
+  marked: readonly (string | null)[] | undefined,
+): unknown[] => {
+  const textOnly = items.filter((item) => !isMarkedContent(item));
+  if (marked === undefined) return textOnly;
+
+  const markerCount = items.filter(
+    (item) => isMarkedContent(item) && item.type === 'beginMarkedContentProps',
+  ).length;
+  if (markerCount !== marked.length) return textOnly;
+
+  const out: unknown[] = [];
+  let next = 0;
+  // Mỗi tầng marked content: ActualText của tầng (null = không thay) + item gom được
+  const stack: { actual: string | null; items: PdfTextItem[] }[] = [];
+  const replacing = (): { actual: string | null; items: PdfTextItem[] } | undefined =>
+    stack.find((level) => level.actual !== null);
+
+  for (const item of items) {
+    if (isMarkedContent(item)) {
+      if (item.type === 'beginMarkedContentProps') {
+        stack.push({ actual: marked[next] ?? null, items: [] });
+        next += 1;
+      } else if (item.type === 'beginMarkedContent') {
+        stack.push({ actual: null, items: [] });
+      } else if (item.type === 'endMarkedContent') {
+        const level = stack.pop();
+        // Chỉ tầng ngoài cùng có ActualText mới phát item — tầng trong đã bị nó thay
+        if (typeof level?.actual === 'string' && replacing() === undefined) {
+          const merged = mergeSpan(level.actual, level.items);
+          if (merged !== undefined) out.push(merged);
+        }
+      }
+      continue;
+    }
+
+    const target = replacing();
+    if (target !== undefined) {
+      if (isTextItem(item)) target.items.push(item);
+      continue;
+    }
+    out.push(item);
+  }
+
+  return out;
+};
+
+/** Một item thay cho cả cụm glyph, giữ toạ độ của cụm */
+const mergeSpan = (actual: string, items: readonly PdfTextItem[]): PdfTextItem | undefined => {
+  const first = items[0];
+  if (first === undefined) return undefined;
+  const left = first.transform[4] ?? 0;
+  const right = Math.max(...items.map((i) => (i.transform[4] ?? 0) + i.width));
+  // Skia có khi nhét cả dấu cách đứng trước vào cụm mà ActualText thì không
+  // có (`" ở"` → ActualText `"ở"`). Giữ lại khoảng trắng hai đầu của glyph
+  // gốc, nếu không `"mắt ở"` dính thành `"mắtở"`.
+  const original = items.map((i) => i.str).join('');
+  const lead = /^\s/.test(original) && !/^\s/.test(actual) ? ' ' : '';
+  const trail = /\s$/.test(original) && !/\s$/.test(actual) ? ' ' : '';
+  return {
+    str: `${lead}${actual}${trail}`,
+    width: right - left,
+    height: Math.max(...items.map((i) => i.height)),
+    transform: first.transform,
+  };
+};
+
 /**
  * Gom các item rời của pdfjs thành dòng.
  *
@@ -87,7 +177,7 @@ export const groupItemsIntoLines = (
 
   for (const item of items) {
     if (!isTextItem(item)) continue;
-    if (item.str.trim().length === 0) continue;
+    if (item.str.length === 0) continue;
 
     const yBottom = item.transform[5];
     if (typeof yBottom !== 'number') continue;
@@ -108,28 +198,123 @@ export const groupItemsIntoLines = (
   }
 
   return rows
-    .map((row) => {
-      const sorted = [...row.items].sort((a, b) => (a.transform[4] ?? 0) - (b.transform[4] ?? 0));
+    .map((row): TextLine | undefined => {
+      // Item chỉ có khoảng trắng vẫn phải giữ để ghép chữ: Skia vẽ dấu cách
+      // thành item riêng cao 0pt, bỏ đi là "Mở Đầu" thành "MởĐầu". Nhưng nó
+      // không được góp vào toạ độ/cỡ chữ của dòng.
+      const visible = row.items.filter((i) => i.str.trim().length > 0);
+      if (visible.length === 0) return undefined;
+      const all = [...row.items].sort((a, b) => (a.transform[4] ?? 0) - (b.transform[4] ?? 0));
+      const sorted = [...visible].sort((a, b) => (a.transform[4] ?? 0) - (b.transform[4] ?? 0));
       const xs = sorted.map((i) => i.transform[4] ?? 0);
       const x = Math.min(...xs);
       const right = Math.max(...sorted.map((i, n) => (xs[n] ?? 0) + i.width));
       const height = Math.max(...sorted.map((i) => i.height));
 
       return {
-        text: sorted
-          .map((i) => i.str)
-          .join('')
-          .replace(/\s+/g, ' ')
-          .trim(),
+        text: tidyText(joinItems(all)),
         x,
         y: row.yTop,
         width: right - x,
         height,
         // Cỡ chữ suy từ chiều cao glyph — chapter detector cần để so với thân bài
         fontSize: height,
+        ...cellsOf(all, row.yTop),
       };
     })
-    .filter((line) => line.text.length > 0);
+    .filter((line): line is TextLine => line !== undefined && line.text.length > 0);
+};
+
+/**
+ * Trình đọc ActualText cho cả tài liệu. Tốn thêm một bản sao file trong bộ
+ * nhớ suốt lúc parse — chấp nhận vì parse chỉ chạy lúc import.
+ */
+const objectReaderFor = async (
+  doc: PdfDocument,
+  inflate: Inflate | undefined,
+): Promise<PdfObjectReader | undefined> => {
+  if (inflate === undefined || doc.getData === undefined) return undefined;
+  return createObjectReader(await doc.getData(), inflate);
+};
+
+/**
+ * Khoảng hở ngang giữa hai item, theo tỉ lệ chiều cao chữ, từ đó trở lên
+ * coi là có dấu cách dù PDF không vẽ glyph cách. Kerning trong một từ chỉ
+ * cỡ 0.05–0.1em; ô bảng cạnh nhau thì hở cả chục pt.
+ */
+const SPACE_GAP_RATIO = 0.25;
+
+/**
+ * Nối item của một dòng. Thêm dấu cách ở chỗ hở đủ rộng mà hai bên đều chưa
+ * có khoảng trắng — ô bảng in từ HTML (`"The Outlander Who"` | `"Người Lạ…"`)
+ * không có glyph cách nào giữa hai ô, ghép thẳng ra `"WhoNgười"`.
+ */
+const joinItems = (sorted: readonly PdfTextItem[]): string => {
+  let text = '';
+  let previous: PdfTextItem | undefined;
+  for (const item of sorted) {
+    if (previous !== undefined) {
+      const gap = (item.transform[4] ?? 0) - ((previous.transform[4] ?? 0) + previous.width);
+      const height = Math.max(previous.height, item.height);
+      const spaced = /\s$/.test(text) || /^\s/.test(item.str);
+      if (!spaced && height > 0 && gap > height * SPACE_GAP_RATIO) text += ' ';
+    }
+    text += item.str;
+    previous = item;
+  }
+  return text;
+};
+
+/**
+ * Dấu tách rời (`e` + U+0302) → chữ dựng sẵn; U+0000 là glyph không ánh xạ
+ * được, giữ lại chỉ làm TTS đọc sai.
+ */
+const tidyText = (text: string): string =>
+  text.normalize('NFC').replaceAll('\u0000', '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Tách dòng thành mảnh khi có khoảng hở rộng cỡ ô bảng. Cắt ở **mọi** chỗ hở
+ * cỡ dấu cách, không chỉ chỗ rộng: hai cột có khi gần chạm nhau ở hàng chữ
+ * dài. `tables.ts` ghép lại các mảnh không thẳng cột.
+ */
+const cellsOf = (sorted: readonly PdfTextItem[], y: number): { cells?: TextLine[] } => {
+  const groups: PdfTextItem[][] = [];
+  let hasWideGap = false;
+  let previous: PdfTextItem | undefined;
+  let afterSpace = false;
+  for (const item of sorted) {
+    if (item.str.trim().length === 0) {
+      afterSpace = true;
+      continue;
+    }
+    const gap =
+      previous === undefined
+        ? Number.POSITIVE_INFINITY
+        : (item.transform[4] ?? 0) - ((previous.transform[4] ?? 0) + previous.width);
+    const height = Math.max(previous?.height ?? 0, item.height);
+    if (previous !== undefined && gap > height * CELL_GAP_RATIO) hasWideGap = true;
+    if (afterSpace || gap > height * SPACE_GAP_RATIO) groups.push([item]);
+    else groups.at(-1)!.push(item);
+    previous = item;
+    afterSpace = false;
+  }
+  if (!hasWideGap) return {};
+
+  return {
+    cells: groups.map((group) => {
+      const x = group[0]!.transform[4] ?? 0;
+      const last = group.at(-1)!;
+      const height = Math.max(...group.map((i) => i.height));
+      return {
+        text: tidyText(joinItems(group)),
+        x,
+        y,
+        width: (last.transform[4] ?? 0) + last.width - x,
+        height,
+        fontSize: height,
+      };
+    }),
+  };
 };
 
 /** Đọc outline, phân giải đích tới số trang */
@@ -195,7 +380,16 @@ export const hasTextLayer = async (doc: PdfDocument, probePages = SCAN_PROBE_PAG
   return withText / limit >= MIN_TEXT_PAGE_RATIO;
 };
 
-export const createPdfParser = (load: PdfLoader): DocumentParser => ({
+export type PdfParserOptions = {
+  /**
+   * Giải nén Flate (`zlib.inflateSync` ở Node). Có thì parser tự đọc
+   * ActualText để sửa chữ Việt hai dấu trong PDF in từ Chrome; không có thì
+   * dùng nguyên text pdfjs trả về.
+   */
+  inflate?: Inflate;
+};
+
+export const createPdfParser = (load: PdfLoader, parserOptions: PdfParserOptions = {}): DocumentParser => ({
   format: 'pdf' satisfies BookFormat,
   extensions: ['.pdf'],
 
@@ -224,17 +418,20 @@ export const createPdfParser = (load: PdfLoader): DocumentParser => ({
 
     const limit = Math.min(doc.numPages, options.maxPages ?? doc.numPages);
     const pages: Page[] = [];
+    const reader = await objectReaderFor(doc, parserOptions.inflate);
 
     for (let p = 1; p <= limit; p += 1) {
       const page = await doc.getPage(p);
       const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
+      const content = await page.getTextContent({ includeMarkedContent: true });
+      const marked =
+        reader !== undefined && page.ref ? reader.markedContentOf(page.ref) : undefined;
 
       pages.push({
         pageNumber: p,
         width: viewport.width,
         height: viewport.height,
-        lines: groupItemsIntoLines(content.items, viewport.height),
+        lines: groupItemsIntoLines(applyActualText(content.items, marked), viewport.height),
       });
 
       options.onProgress?.(p, limit);

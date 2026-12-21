@@ -106,6 +106,8 @@ const sameChapters = (a: readonly ChapterDraft[], b: readonly ChapterDraft[]): b
       chapter.title === other.title &&
       chapter.pageStart === other.pageStart &&
       chapter.pageEnd === other.pageEnd &&
+      chapter.lineStart === other.lineStart &&
+      chapter.lineEnd === other.lineEnd &&
       chapter.excluded === other.excluded
     );
   });
@@ -199,6 +201,8 @@ export const useImportStore = create<ImportState>((set, get) => {
           chapterId,
           pageStart: chapter.pageStart,
           pageEnd: chapter.pageEnd,
+          lineStart: chapter.lineStart,
+          lineEnd: chapter.lineEnd,
         });
 
         if (result.ok) {

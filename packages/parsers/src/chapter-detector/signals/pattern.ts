@@ -42,6 +42,7 @@ const CHAPTER_WORDS = [
   'quyển',
   'hồi',
   'mở đầu',
+  'mở màn',
   'kết',
   'lời bạt',
   'lời tác giả',
@@ -50,10 +51,13 @@ const CHAPTER_WORDS = [
   'truyện ngắn',
   // Tiếng Anh
   'chapter',
+  // "Act I: …" — truyện chia hồi kiểu kịch/game (bộ tóm tắt Genshin)
+  'act',
   'part',
   'volume',
   'book',
   'prologue',
+  'prelude',
   'epilogue',
   'interlude',
   'afterword',
@@ -111,7 +115,22 @@ export const scorePattern = (text: string): number => {
   if (!TITLE_REGEX.test(trimmed)) return 0;
   if (looksLikeProse(trimmed)) return 0;
 
-  return hasNumber(trimmed) ? 1 : 0.7;
+  const numbered = hasNumber(trimmed);
+  if (!numbered && endsSentenceAfterWord(trimmed)) return 0;
+  return numbered ? 1 : 0.7;
+};
+
+/**
+ * Từ khoá trơn + dấu chấm + còn chữ phía sau = hết câu, không phải tiêu đề.
+ *
+ * Lỗi thật trên bộ PDF Genshin: câu văn ngắt dòng đúng chỗ, dòng mới mở đầu
+ * bằng `"Kết. Để điều tra tiếp, Nhà Lữ Hành…"` → khớp `kết` + `.` và vượt
+ * ngưỡng nhờ điểm vị trí. Tiêu đề không đánh số thật dùng `:` hoặc `—`
+ * (`"Mở đầu: …"`, `"Lời bạt"`).
+ */
+const endsSentenceAfterWord = (text: string): boolean => {
+  const words = CHAPTER_WORDS.map(escapeRegex).join('|');
+  return new RegExp(`^\\s*(?:${words})\\s*\\.\\s*\\S`, 'iu').test(text);
 };
 
 /** Sau từ khoá có phần đánh số không */

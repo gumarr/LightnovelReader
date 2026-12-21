@@ -119,6 +119,8 @@ export const createLibraryService = (deps: LibraryDeps): LibraryService => {
           ...(input.pages === undefined ? {} : { pages: input.pages }),
           pageStart: draft.pageStart,
           pageEnd: draft.pageEnd,
+          lineStart: draft.lineStart,
+          lineEnd: draft.lineEnd,
           format: input.format,
         });
 

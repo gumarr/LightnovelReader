@@ -31,7 +31,8 @@ const packaged = process.argv.includes('--packaged');
 const keepOpen = process.argv.includes('--keep-open');
 const shotDir = join(root, 'artifacts', 'ui-check');
 
-const DEBUG_PORT = 9222;
+/** Đổi được vì 9222 là cổng mặc định của cả Chrome — Chrome đang giữ thì script chờ nhầm nó */
+const DEBUG_PORT = Number(process.env.LN_REMOTE_DEBUG_PORT ?? 9222);
 
 /**
  * Hạn chờ renderer xuất hiện trên cổng debug.
@@ -211,7 +212,13 @@ const launch = () => {
   if (packaged) {
     const exe = packagedExe();
     log(`Mở bản đóng gói: ${exe}`);
-    return spawn(exe, [`--remote-debugging-port=${DEBUG_PORT}`], {
+    const args = [
+      `--remote-debugging-port=${DEBUG_PORT}`,
+      // Cửa sổ khác che kín app thì Chromium ngừng requestAnimationFrame, mà pdfjs
+      // vẽ bằng nó → canvas trắng, đỏ giả tuỳ lúc đó user đang mở gì (mục 4.90)
+      '--disable-features=CalculateNativeWinOcclusion',
+    ];
+    return spawn(exe, args, {
       env,
       stdio: 'ignore',
       detached: false,

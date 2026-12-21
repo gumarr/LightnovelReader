@@ -3,7 +3,7 @@
 > File này ghi lại **trạng thái công việc** để phiên làm việc sau tiếp tục được ngay.
 > Kế hoạch tổng thể ở [plan.md](plan.md), quy tắc code ở [CLAUDE.md](CLAUDE.md).
 >
-> **Cập nhật lần cuối:** 2026-11-13 · commit `113bf0d` (P6.4 + P6.5) · version **1.2.0**
+> **Cập nhật lần cuối:** 2026-12-21 · P7.1, hash điền ở commit kế tiếp · version **1.3.0** (đã đóng gói, chưa phát hành)
 >
 > ⚠️ File này **bắt buộc cập nhật trong cùng commit** với thay đổi code —
 > xem mục "PROGRESS.md" trong [CLAUDE.md](CLAUDE.md).
@@ -1248,21 +1248,40 @@ chạy trên màn Cài đặt, mà script cố ý về dark trước khi vào đ
 `--fg` chưa từng có ai đo. Đã thêm cả hai; giờ mất màu chữ ở một theme là đỏ
 ngay. Mất biến đó ở một theme là **mất chữ toàn app**, không riêng ô nào.
 
+### Phase 7 — P7.1 Nhận chương và text đúng trên PDF in từ web ✅
+
+Bộ mẫu: 11 PDF tóm tắt Genshin (10 file lẻ + 1 file gộp 450 trang), in bằng Chrome.
+
+| | Trước | Sau |
+|---|---|---|
+| Số chương mỗi file | 3–9, thiếu phần lớn Act | 5–17, đủ mọi Act, không chương giả |
+| Text | `go m`, `Đe n`, `ChươngII—ToànNăng` | Đủ dấu, đủ dấu cách |
+| Câu bị cắt ở chỗ sang trang (8 file đầu) | 219 | 13 |
+
+**Đã chạy thật** (Electron + bundle `dist/`, `appData` tạm): import → preview →
+lưu → đọc lại segment. 10 file (trước khi có file `10_…`): số chữ trong segment **bằng đúng** số chữ
+trong PDF (trừ mục lục, số trang), 0 ký tự hỏng, 0 segment thiếu toạ độ, không
+segment nào > 300 ký tự. File gộp lúc đó 445 trang: 86 chương, 7584 segment, 9.3 s trọn chuỗi (nay 450 trang, 90 chương).
+Màn xác nhận chương đã xem bằng mắt ở theme tối.
+**Bản đóng gói 1.3.0:** `ui-check --packaged` 96/96 hai lượt liền; `.exe` parse +
+preview đúng cả 11 PDF qua IPC thật. **Chưa làm:** cài thử bằng installer, nghe
+TTS bằng tai.
+
 ### Số liệu hiện tại
 
 | Chỉ số | Giá trị |
 |---|---|
-| Unit test TypeScript | **2278 passed** (+2 ở P6.5 — cờ `recommended` qua main + nhãn UI; +2 ở P6.4) |
+| Unit test TypeScript | **2328 passed** (P7.1 thêm phần parser/cleaner/detector; trước đó +2 ở P6.5 — cờ `recommended` qua main + nhãn UI; +2 ở P6.4) |
 | Unit test sidecar (pytest) | **775 passed** (+17 ở P6.5 — thán từ 13, `recommended` 4; +36 ở P6.4) |
 | Chạy thật sidecar (probe, ngoài `pnpm test`) | **14 kịch bản**, có typecheck từ P5.3 |
-| **Kiểm UI thật (`pnpm ui-check`)** | **96 phép kiểm** — lần chạy gần nhất **96/96 đạt** (P6.5). +2 ở P6.5: Ngọc Huyền đứng đầu, nhãn "Đề xuất" có nền thật. ⚠️ Lượt đầu P6.5 đỏ giả `preload expose window.api — 0 nhóm`: renderer nạp trước khi preload build xong (race lúc dev build), chạy lại là xanh — chưa sửa gốc. +1 ở P6.3 khoá lời hứa về giọng nhân bản (mục 4.86). +6 ở P6.2 cho màn Giọng đọc: hai phép khoá lỗi cuộn (mục 4.83), một phép khoá **vị trí thanh cuộn** (mục 4.84). Phép kiểm canvas PDF nay hạn 60s và không còn giết cả lượt chạy khi hết giờ (mục 4.85 — đính chính 4.82). P5.1 (nghe thử) và P5.2 (chuột phải) vẫn cần **bấm tay** — CDP không đọc được tiếng |
+| **Kiểm UI thật (`pnpm ui-check`)** | **96 phép kiểm** — lần chạy gần nhất **96/96 đạt** (P7.1, bản đóng gói). +2 ở P6.5: Ngọc Huyền đứng đầu, nhãn "Đề xuất" có nền thật. ⚠️ Lượt đầu P6.5 đỏ giả `preload expose window.api — 0 nhóm`: renderer nạp trước khi preload build xong (race lúc dev build), chạy lại là xanh — chưa sửa gốc. +1 ở P6.3 khoá lời hứa về giọng nhân bản (mục 4.86). +6 ở P6.2 cho màn Giọng đọc: hai phép khoá lỗi cuộn (mục 4.83), một phép khoá **vị trí thanh cuộn** (mục 4.84). Phép kiểm canvas PDF nay hạn 60s và không còn giết cả lượt chạy khi hết giờ (mục 4.85 — đính chính 4.82). P5.1 (nghe thử) và P5.2 (chuột phải) vẫn cần **bấm tay** — CDP không đọc được tiếng |
 | Icon app | **7 cỡ** (16→256) trong `resources/icon.ico`, sinh từ `pnpm build:icon`, tái lập đúng byte |
 | Giọng đọc trong catalog | **18** — 3 Piper (2 VI + 1 EN) + 15 VieNeu (14 preset + 1 nhân bản, VI, dùng chung một bộ model 271 MB) |
 | Schema DB | **v3** — P5.4 **không** thêm migration, xem lý do ở mục 4.73 |
 | Typecheck | Sạch (5 package) |
 | Lint | Sạch (0 warning) |
 | Sidecar `.exe` (onedir) | **145 MB** (29 → 145 vì ONNX Runtime + espeak data) |
-| Installer NSIS / portable | **169.3 / 169.0 MB** (bản 1.2.0; 143.0 MB ở P5.5, 80.8 MB trước khi có sidecar) |
+| Installer NSIS / portable | **169.3 / 169.0 MB** (bản 1.3.0, bằng 1.2.0; 143.0 MB ở P5.5, 80.8 MB trước khi có sidecar) |
 
 ---
 
@@ -1367,6 +1386,16 @@ installer chỉ +1.2 MB, RTF ~0.30 ngang Piper. **Giọng Ngọc Huyền không 
 ⚠️ **Việc user cần làm:** nghe thử 14 giọng rồi chọn. Nếu không giọng nào hợp thì
 đọc lại mục 4.81 trước khi tính đường khác — hai đường còn lại đều đã bị chặn
 bằng lý do cứng (license hoặc PyTorch).
+
+### Phase 7 — chất lượng nhập sách
+
+| Mã | Nội dung | Trạng thái |
+|---|---|---|
+| P7.1 | Chương mở giữa trang, `/ActualText`, bảng, câu vắt trang, mục lục nhiều trang | ✅ **Xong** — mục 4.89 |
+| P7.2 | Phát hành 1.3.0 (GitHub Release) + user nhập lại sách cũ | ⬅️ **Tiếp theo** |
+
+⚠️ Sách đã nhập từ bản cũ **giữ nguyên** text và chương cũ (segment dựng lúc
+lưu). Phải xoá sách rồi nhập lại — nhập đè cùng file chỉ mở lại sách đã có.
 
 ### Phase 3 — đã xong
 
@@ -3863,6 +3892,49 @@ Huyền đứng đầu + `recommended: true` → nhãn "Đề xuất". Cờ đi 
 `cloned`: catalog → `/voices/catalog` → `SidecarCatalogVoice` (tuỳ chọn, sidecar
 cũ không gửi) → `VoiceCatalogItem` (bắt buộc, mặc định `false`).
 
+### 4.89 P7.1 — PDF in từ web: sáu giả định cũ đều sai
+
+**Dấu tiếng Việt nằm ở `/ActualText`.** Skia (Chrome/Edge) ánh xạ glyph dấu chồng
+về `U+0000`, chữ thật chỉ có trong `/Span <</ActualText …>> BDC`. pdfjs không trả
+trường này ra, nên `parser/actual-text.ts` tự đọc content stream của trang. Chỉ
+thay khi số `BDC` đọc được **khớp** số marker pdfjs báo; lệch là giữ text gốc —
+thà mất dấu còn hơn gán nhầm chữ. Không thêm thư viện.
+
+**Ranh giới chương là (trang, dòng), không còn là trang.** `lineStart`/`lineEnd` đi
+từ detector → `ChapterDraft` → preview → `buildChapterSegments`. Hai chương được
+dùng chung một trang, nên "chồng trang" chỉ còn là lỗi khi không có dòng ranh
+giới, và tổng số trang phải đếm trang **khác nhau** (`countPages`). DB không đổi:
+segment dựng lúc lưu nên cột trang là đủ.
+
+**Ứng viên giữa trang phải khắt hơn đầu trang**: cần chữ to, hoặc khớp regex **và**
+có khoảng trắng lớn phía trên. Nới đều cho mọi dòng thì câu văn ngắt dòng ra
+`"Act II."` thành chương.
+
+**Mục lục web không có số trang và dài nhiều trang.** Trang đầu nhận bằng tiêu đề
+"Mục lục"; trang nối tiếp nhận bằng bố cục (cùng cỡ chữ, cùng lề, không có câu
+văn). Chiều ngược lại cũng chặn: có văn xuôi trên trang "Mục lục" thì không bỏ
+trang đó, vì bỏ là mất chữ không báo gì.
+
+**Câu vắt trang thuộc về trang trước**, neo chỉ tô phần nhìn thấy ở trang đó.
+
+**Bảng đọc theo hàng, ô nối bằng dấu phẩy**, để TTS ngắt giữa các ô.
+
+Phép kiểm đáng giữ nhất: **đếm chữ hai đầu** (PDF gốc so với tổng segment). Nó bắt
+được mọi kiểu mất/lặp chữ mà nhìn mắt từng đoạn không thấy.
+
+### 4.90 `ui-check` canvas trắng: cửa sổ bị che, không phải viewer hỏng
+
+Cửa sổ khác che kín app thì Chromium ngừng `requestAnimationFrame`, pdfjs vẽ bằng
+nó nên canvas đứng ở 0 pixel. Dấu hiệu đi kèm: `chụp ảnh quá 15s`. Đã chạy đối
+chứng trên cùng bản `.exe`: không cờ → đỏ 2/2, có
+`--disable-features=CalculateNativeWinOcclusion` → 96/96 hai lượt, 11 s mỗi lượt.
+Cờ chỉ nằm trong `ui-check.mjs`; app không cần vì hiện cửa sổ lại là vẽ tiếp.
+Bản dev (`dev.mjs`) **chưa** có cờ này.
+
+Cổng 9222 cũng là cổng debug mặc định của Chrome. Chrome đang giữ thì script báo
+`Unexpected end of JSON input` rồi hết giờ. Đổi cổng (bản đóng gói và bản dev):
+`LN_REMOTE_DEBUG_PORT=9333 pnpm ui-check --packaged`.
+
 ---
 
 ## 5. Môi trường — đọc kỹ nếu app không chạy
@@ -4241,7 +4313,10 @@ scripts/
 | `@electron/rebuild` là dependency thừa | Thấp | electron-builder đã có sẵn; giữ lại vô hại |
 | Ngưỡng cleaner mới kiểm trên 2 file | Thấp | `minRatio` 0.6, `maxLength` 80, `shortLineRatio` 0.6 đã chạy đúng trên 1 file VI + 1 file EN (60 trang). `minGutterRatio` 0.04 **vẫn chưa kiểm** — chưa có file 2 cột |
 | Chưa có file mẫu nhóm B/C | Thấp | Còn thiếu **PDF 2 cột (B1)** — user xác nhận không có mẫu, `minGutterRatio` 0.04 vẫn chưa được kiểm lần nào. C1 (PDF scan) **đã có** và đã kiểm ở bản đóng gói: báo `PDF_NO_TEXT_LAYER` đúng như thiết kế |
-| Detector chỉ kiểm trên 2 file PDF | TB | Cả hai đều là LN dịch bố cục 1 cột, đánh số kiểu phương Tây. Chưa biết hành xử với sách đánh số kiểu `第一章`, sách nhiều chương nhỏ, hay chương không có tiêu đề |
+| Chương bìa của PDF in từ web | Thấp | Trang bìa thành chương 1 dài 1–2 segment, user tự bỏ chọn. Không tự loại vì không phân biệt chắc được với trang mở đầu thật |
+| Tiêu đề phụ thành chương riêng | Thấp | "Tổng kết chương", "Những bí ẩn còn bỏ ngỏ", "Tóm lược trước đó" cùng cỡ chữ với tên Act nên không tách cấp được. Gộp ở màn xác nhận |
+| Bảng nhận theo khoảng hở giữa các ô | Thấp | Ô sát nhau dưới 2× cỡ chữ thì đọc như văn xuôi |
+| Detector mới kiểm trên 2 LN + 10 PDF in từ web | TB | Hai LN đều là LN dịch bố cục 1 cột, đánh số kiểu phương Tây. Chưa biết hành xử với sách đánh số kiểu `第一章`, sách nhiều chương nhỏ, hay chương không có tiêu đề |
 | ~~pdfjs chưa kiểm ở bản đóng gói~~ | ✅ Xong | Đã kiểm ở P1.5 và **lộ ra 2 lỗi thật** (mục 4.19). Nay chạy đúng trên `.exe` với cả 5 file mẫu, gọi qua IPC thật |
 | ~~Kiểm bản đóng gói vẫn làm thủ công~~ | ✅ Xong | `scripts/ui-check.mjs` + `pnpm ui-check` (thêm `--packaged` cho bản đã build). Đo số thật trong Chromium: màu ở cả 2 theme gồm nhánh có alpha, `clientHeight` + số dòng, pixel khác trắng của canvas PDF. Chạy thật ở bản dev **và** bản đóng gói — xem mục 4.45. **Chưa vào CI**, xem hàng dưới |
 | Không có test nào chặn lỗi màu trong suốt | **TB** | Lỗi 4.23 nằm im từ P1.6b. Test hiện chỉ kiểm class có mặt, không kiểm màu tính ra được. jsdom không tính CSS thật nên phải kiểm ở app đang chạy |
@@ -4328,6 +4403,6 @@ scripts/
 | Chọn ngôn ngữ sách chỉ đổi được lúc nhập | Thấp | Lưu xong thì `lang` cố định; chọn nhầm phải xoá sách nhập lại (mất luôn cấu trúc chương đã sửa tay). Sửa được: thêm `library:setLang` + ô chọn ở màn chi tiết sách, nhưng phải xoá audio đã sinh vì chúng theo giọng cũ. Chưa làm vì chọn nhầm ngay ở màn xác nhận là ca hiếm — ô nằm cạnh ô tên sách, khó bỏ sót |
 | Không có UI cho `alignmentEnabled` | Thấp | **Cố ý**, xem 4.71. Phase 4 đã bỏ nên không có gì để bật/tắt; giữ field vì gỡ khỏi schema tốn một migration đổi lấy hư không. Đừng dựng UI cho nó |
 | Câu thoại 1 từ vẫn có thể bị cắt cụt | Thấp | P6.4: lảm nhảm 4 lượt liền (`“Ê?”` giọng Ngọc Linh: 7/8 lần) thì cắt về `1 s + 0,6 s/từ`. Chữ thật nằm đầu nên thường vẫn nghe được, nhưng đuôi có thể còn rác ≤ 1 s. P6.5 đã thêm bảng thán từ EN→VI (chọn từng cặp theo số đo, mục 4.88); câu ngắn thuần Việt (`“Ừm.”`, `“Ể?”`) vẫn ~8% lượt lảm nhảm — chỉ trông vào vòng sinh lại |
-| **Canvas PDF bản đóng gói đỏ 2/3 lượt `ui-check`** | **TB** | Bản 1.2.0, thư viện thật của user ("Vol 5 full"): hai lượt đầu canvas 892×1262 **0 pixel mực** sau 60 s, lượt 3 mở trang 1–2 vẽ đủ (224 790 / 245 604 pixel mẫu). **Không phải hồi quy**: so với tag 1.1.0, code reader/parser/dependency không đổi dòng nào. Phép đo nay quét **mọi** trang đang mount và in `trang:pixel` — lần đỏ sau sẽ biết là trang trắng thật của PDF hay viewer không vẽ. Chưa tái hiện được nên chưa sửa |
+| ~~Canvas PDF bản đóng gói đỏ 2/3 lượt `ui-check`~~ | ✅ **đã sửa (P7.1)** | Cửa sổ bị che kín, xem mục 4.90. Ghi chú cũ: Bản 1.2.0, thư viện thật của user ("Vol 5 full"): hai lượt đầu canvas 892×1262 **0 pixel mực** sau 60 s, lượt 3 mở trang 1–2 vẽ đủ (224 790 / 245 604 pixel mẫu). **Không phải hồi quy**: so với tag 1.1.0, code reader/parser/dependency không đổi dòng nào. Phép đo nay quét **mọi** trang đang mount và in `trang:pixel` — lần đỏ sau sẽ biết là trang trắng thật của PDF hay viewer không vẽ. Chưa tái hiện được nên chưa sửa |
 | Phiên âm Nhật chỉ nhận chữ viết hoa đầu | Thấp | `Oya~ oya~` → "Ô-ia, oya": từ thứ hai viết thường nên lexicon bỏ qua. Có từ trước P6.4, chỉ lộ ra khi đo |
 | Giọng `25hours` chưa nghe thử lần nào | TB | sha256/size đã đối chiếu thật với HF, và đường 16 kHz đã lần theo code (`target_rate_for_opus` trả 16000 → **bỏ qua resample**), nhưng **chưa tải model 63 MB về để nghe**. Chất lượng `low` + 16 kHz nghe ra sao so với `vais1000` (`medium`, 22 kHz) thì chưa ai biết. Nếu tệ hơn hẳn thì nên ghi chú vào catalog để user khỏi mất công tải |

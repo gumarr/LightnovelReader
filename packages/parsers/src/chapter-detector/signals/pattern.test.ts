@@ -78,3 +78,36 @@ describe('không khớp nhầm văn xuôi', () => {
     expect(scorePattern('12')).toBe(0);
   });
 });
+
+describe('tiêu đề chia theo Act (bộ PDF tóm tắt Genshin)', () => {
+  it('nhận "Act" + số La Mã, kể cả phần tên dài có dấu phẩy', () => {
+    expect(scorePattern('Act I: Người Lạ Bắt Lấy Gió (The Outlander Who Caught the')).toBe(1);
+    expect(scorePattern('Act IV - Khúc Dạo Đầu: Người Giữ Cành — Dainsleif (Bough')).toBe(1);
+    expect(scorePattern('Act II: Tĩnh Lặng, Sự Thăng Hoa Của Bóng Tối (Stillness, the')).toBe(1);
+  });
+
+  it('nhận prelude / mở màn không đánh số', () => {
+    expect(scorePattern('Prelude: Hành Trình Về Nhà (The Journey Home) — phiên bản')).toBe(0.7);
+    expect(scorePattern('Mở Màn: Gió Thu, Lá Đỏ (Autumn Winds, Scarlet Leaves) —')).toBe(0.7);
+  });
+
+  it('câu văn mở đầu bằng "Act" không tính', () => {
+    // Dòng thật ở trang 14 file Liyue
+    expect(scorePattern('Act II về hình thức là chương “dạo chơi mua sắm”, nhưng')).toBe(0);
+    expect(scorePattern('Act of kindness is rare, she said.')).toBe(0);
+  });
+});
+
+describe('từ khoá trơn + dấu chấm là hết câu', () => {
+  it('"Kết." đầu dòng do câu văn ngắt dòng không phải tiêu đề', () => {
+    // Dòng thật ở trang 23 file Fontaine
+    expect(scorePattern('Kết. Để điều tra tiếp, Nhà Lữ Hành quyết định nhờ Lyney báo')).toBe(0);
+    expect(scorePattern('Epilogue. She never came back to the city after that')).toBe(0);
+  });
+
+  it('vẫn nhận khi từ khoá đứng một mình hoặc dùng dấu hai chấm', () => {
+    expect(scorePattern('Kết: Vầng trăng hôm nay')).toBe(0.7);
+    expect(scorePattern('Kết.')).toBe(0.7);
+    expect(scorePattern('Epilogue')).toBe(0.7);
+  });
+});

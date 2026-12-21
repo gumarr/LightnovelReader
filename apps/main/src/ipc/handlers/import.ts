@@ -145,8 +145,12 @@ export const createImportHandlers = (deps: ImportHandlerDeps): ImportHandlers =>
 
       const text = previewOfRange(
         session.cleaned,
-        request.pageStart,
-        request.pageEnd,
+        {
+          pageStart: request.pageStart,
+          pageEnd: request.pageEnd,
+          lineStart: request.lineStart,
+          lineEnd: request.lineEnd,
+        },
         request.maxChars,
       );
 

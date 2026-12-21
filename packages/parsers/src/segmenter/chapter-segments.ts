@@ -1,7 +1,9 @@
 import type { Rect, SegmentAnchor } from '@ln/shared';
-import type { CleanedPage } from '../cleaner/cleaner.js';
+import { textInRange, type ChapterRange, type CleanedPage } from '../cleaner/cleaner.js';
+import { linesInReadingOrder } from '../cleaner/tables.js';
 import type { Page, TextLine } from '../cleaner/types.js';
 import { segmentText, type RawSegment, type SegmenterOptions } from './segmenter.js';
+import { splitSentences } from './sentence-splitter.js';
 
 /**
  * Dựng segment cho một chương, kèm neo về vị trí trong tài liệu gốc.
@@ -11,9 +13,9 @@ import { segmentText, type RawSegment, type SegmenterOptions } from './segmenter
  * để biết segment nằm ở trang nào phải dò ngược qua bảng offset — thêm một
  * chỗ sai. Chạy theo trang thì `page` đúng theo cấu trúc, không phải suy luận.
  *
- * Đánh đổi: một câu bị PDF ngắt qua hai trang sẽ thành hai segment. Chấp nhận
- * được — segment là đơn vị ~10s audio, không phải đơn vị ngữ nghĩa, và ranh
- * giới trang gần như luôn trùng ranh giới câu trong sách thật.
+ * Ngoại lệ duy nhất: câu bị ngắt qua hai trang (`continuesPrevious`) được kéo
+ * trọn về trang trước, neo ở trang trước. Bản đầu chấp nhận cắt đôi vì sách
+ * mẫu gần như không có; PDF in từ web thì hơn nửa số trang bị ngắt giữa câu.
  */
 
 export type ChapterSegment = {
@@ -31,21 +33,18 @@ export type BuildSegmentsInput = {
    * DOCX không có toạ độ thật nên bỏ qua.
    */
   pages?: readonly Page[];
-  /** Trang đầu và cuối của chương, tính cả hai đầu */
-  pageStart: number;
-  pageEnd: number;
   format: 'pdf' | 'docx';
   segmenter?: SegmenterOptions;
-};
+} & ChapterRange;
 
 /**
  * Chuẩn hoá text để so khớp giữa segment (đã qua cleaner) và dòng gốc.
  *
  * Cleaner có nối dòng và gộp khoảng trắng nên hai chuỗi không bao giờ khớp
  * tuyệt đối. Bỏ hết khoảng trắng và hạ chữ thường là đủ để tìm ra dòng nào
- * đóng góp vào segment nào.
+ * đóng góp vào segment nào. Bỏ cả dấu phẩy vì cleaner chèn nó giữa các ô bảng.
  */
-const normalize = (text: string): string => text.replace(/\s+/g, '').toLowerCase();
+const normalize = (text: string): string => text.replace(/[\s,]+/g, '').toLowerCase();
 
 /** Hình chữ nhật bao quanh một dòng, trong không gian trang PDF */
 const rectOf = (line: TextLine): Rect => ({
@@ -108,27 +107,42 @@ export const findLineRects = (segmentText: string, lines: readonly TextLine[]): 
  * đó không phải truyện, đọc lên thành "Bản quyền mười một, Lời tác giả mười bốn".
  */
 export const buildChapterSegments = (input: BuildSegmentsInput): ChapterSegment[] => {
-  const byPageNumber = new Map<number, Page>();
-  for (const page of input.pages ?? []) byPageNumber.set(page.pageNumber, page);
+  const linesOf = new Map<number, TextLine[]>();
+  for (const page of input.pages ?? []) {
+    linesOf.set(page.pageNumber, linesInReadingOrder(page.lines));
+  }
+
+  const pages = input.cleaned
+    .filter((p) => p.pageNumber >= input.pageStart && p.pageNumber <= input.pageEnd)
+    .filter((p) => p.isTableOfContents !== true)
+    // Chương mở/kết giữa trang chỉ lấy phần của mình
+    .map((p) => ({ ...p, text: textInRange(p, input) }))
+    .filter((p) => p.text.trim().length > 0);
 
   const segments: ChapterSegment[] = [];
+  /** Số ký tự đầu trang đã bị trang trước kéo về */
+  let consumed = 0;
 
-  for (const cleaned of input.cleaned) {
-    if (cleaned.pageNumber < input.pageStart) continue;
-    if (cleaned.pageNumber > input.pageEnd) break;
-    if (cleaned.isTableOfContents === true) continue;
+  for (const [i, page] of pages.entries()) {
+    const own = page.text.slice(consumed).trimEnd();
+    const next = pages[i + 1];
+    consumed = 0;
 
-    const text = cleaned.text.trim();
-    if (text.length === 0) continue;
+    let text = own;
+    if (own.length > 0 && next?.continuesPrevious === true) {
+      consumed = splitSentences(next.text)[0]?.end ?? 0;
+      text = `${own} ${next.text.slice(0, consumed)}`;
+    }
 
-    const raw = segmentText(cleaned.text, input.segmenter);
-    const sourceLines = byPageNumber.get(cleaned.pageNumber)?.lines ?? [];
-
-    for (const segment of raw) {
+    for (const segment of segmentText(text, input.segmenter)) {
+      // Câu dài bị cắt đúng ở ranh giới trang: mảnh sau nằm trọn ở trang kế
+      const onNext = next !== undefined && segment.start >= own.length;
+      const pageNumber = onNext ? next.pageNumber : page.pageNumber;
+      const visible = onNext ? segment.text : segment.text.slice(0, own.length - segment.start);
       segments.push({
         index: segments.length,
         text: segment.text,
-        anchor: anchorFor(input.format, cleaned.pageNumber, segment, sourceLines),
+        anchor: anchorFor(input.format, pageNumber, segment, visible, linesOf.get(pageNumber) ?? []),
       });
     }
   }
@@ -147,11 +161,13 @@ const anchorFor = (
   format: 'pdf' | 'docx',
   pageNumber: number,
   segment: RawSegment,
+  /** Phần chữ của segment nằm trên trang này — ngắn hơn segment khi câu vắt trang */
+  visibleText: string,
   sourceLines: readonly TextLine[],
 ): SegmentAnchor => {
   if (format === 'docx') {
     return { kind: 'docx', nodePath: `p:${pageNumber}`, offset: segment.start };
   }
 
-  return { kind: 'pdf', page: pageNumber, rects: findLineRects(segment.text, sourceLines) };
+  return { kind: 'pdf', page: pageNumber, rects: findLineRects(visibleText, sourceLines) };
 };

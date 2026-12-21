@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { confidenceLevel, rangeLabel, rangeSize } from './confidence';
+import { confidenceLevel, countPages, rangeLabel, rangeSize } from './confidence';
 
 describe('confidenceLevel — sách CÓ outline', () => {
   it('điểm outline thật (5.15–6.36) là chắc chắn', () => {
@@ -82,5 +82,16 @@ describe('rangeSize', () => {
 
   it('khoảng ngược trả 0 thay vì số âm', () => {
     expect(rangeSize(10, 5)).toBe(0);
+  });
+});
+
+describe('countPages', () => {
+  it('trang hai chương dùng chung chỉ tính một lần', () => {
+    expect(
+      countPages([
+        { pageStart: 1, pageEnd: 10 },
+        { pageStart: 10, pageEnd: 18 },
+      ]),
+    ).toBe(18);
   });
 });

@@ -259,3 +259,44 @@ describe('validateDraft', () => {
     expect(validateDraft(merged, 20)).toEqual([]);
   });
 });
+
+describe('chương chia nhau một trang', () => {
+  // Act I kết ở dòng 26 trang 10, Act II mở đúng chỗ đó
+  const shared = (): ChapterDraft[] => [
+    draft('c1', 'Act I', 4, 10, { lineEnd: 26 }),
+    draft('c2', 'Act II', 10, 18, { lineStart: 26, lineEnd: 12 }),
+    draft('c3', 'Act III', 18, 25, { lineStart: 12 }),
+  ];
+
+  it('không bị coi là chồng trang', () => {
+    expect(validateDraft(shared(), 25)).toEqual([]);
+  });
+
+  it('chồng trang thật (không có dòng ranh giới) vẫn bị chặn', () => {
+    const issues = validateDraft([draft('c1', 'A', 1, 10), draft('c2', 'B', 10, 20)], 20);
+    expect(issues.map((i) => i.kind)).toEqual(['overlap']);
+  });
+
+  it('loại chương ở giữa nằm gọn trong một trang không gây chồng trang', () => {
+    const drafts = [
+      draft('c1', 'A', 1, 10, { lineEnd: 5 }),
+      draft('c2', 'B', 10, 10, { lineStart: 5, lineEnd: 20, excluded: true }),
+      draft('c3', 'C', 10, 15, { lineStart: 20 }),
+    ];
+    expect(validateDraft(drafts, 15)).toEqual([]);
+  });
+
+  it('gộp giữ dòng đầu của chương trước và dòng cuối của chương sau', () => {
+    const [merged] = mergeWithPrevious(shared(), 'c2');
+    expect(merged).toMatchObject({ pageStart: 4, pageEnd: 18, lineEnd: 12 });
+    expect(merged?.lineStart).toBeUndefined();
+  });
+
+  it('tách chia hai dòng ranh giới về đúng nửa', () => {
+    const result = splitAt(shared(), 'c2', 14);
+    expect(result[1]).toMatchObject({ pageStart: 10, pageEnd: 13, lineStart: 26 });
+    expect(result[1]?.lineEnd).toBeUndefined();
+    expect(result[2]).toMatchObject({ pageStart: 14, pageEnd: 18, lineEnd: 12 });
+    expect(result[2]?.lineStart).toBeUndefined();
+  });
+});
